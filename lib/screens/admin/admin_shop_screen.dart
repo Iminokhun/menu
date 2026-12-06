@@ -63,6 +63,7 @@ class _AdminShopScreenState extends State<AdminShopScreen> {
   /// владелец платформы, и каждому филиалу отдельно: само кафе этого
   /// поменять не может
   bool _ordersAllowed = false;
+  bool _pickupEnabled = true;
 
   /// И отдельно — право принимать отзывы. Без него у гостя нет кнопки
   /// отзыва, даже если номер вписан
@@ -159,6 +160,9 @@ class _AdminShopScreenState extends State<AdminShopScreen> {
         _reviewsAllowed = data['reviews_enabled'] == true;
         _deliveryPriceCtrl.text = _money(jsonDouble(data['delivery_price']));
         _minOrderCtrl.text = _money(jsonDouble(data['min_order']));
+        // `!= false`: у филиала со старого сервера поля нет, а самовывоз
+        // у него работает
+        _pickupEnabled = data['pickup_enabled'] != false;
         _logoUrl = (data['logo_url'] as String?) ?? '';
         _savedQrUrl = (data['qr_url'] as String?) ?? '';
         _languages = Branch.fromJson(data).languages;
@@ -232,6 +236,7 @@ class _AdminShopScreenState extends State<AdminShopScreen> {
         'order_whatsapp': orderWa,
         'delivery_price': deliveryPrice,
         'min_order': minOrder,
+        'pickup_enabled': _pickupEnabled,
       });
 
       // Сервер вернул обновлённую строку — обновляем текущий филиал, чтобы
@@ -913,6 +918,50 @@ class _AdminShopScreenState extends State<AdminShopScreen> {
           'Считается по сумме блюд, без стоимости доставки. Гость видит порог '
           'в корзине, а самовывоз оформляется на любую сумму — иначе гостю с '
           'маленьким заказом пришлось бы уйти ни с чем.',
+          style: TextStyle(color: Colors.white38, fontSize: 12),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          decoration: BoxDecoration(
+            color: _surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.storefront_outlined,
+                size: 20,
+                color: _pickupEnabled ? _accent : Colors.white38,
+              ),
+              const SizedBox(width: 10),
+              // Expanded, а не Spacer: на телефоне подпись и переключатель
+              // в строку не помещаются
+              Expanded(
+                child: Text(
+                  _pickupEnabled
+                      ? 'Самовывоз: гость может забрать заказ сам'
+                      : 'Самовывоз выключен — только доставка',
+                  style: TextStyle(
+                    color: _pickupEnabled ? Colors.white : Colors.white38,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+              Switch(
+                value: _pickupEnabled,
+                onChanged: (v) => setState(() => _pickupEnabled = v),
+                activeThumbColor: _accent,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Выключайте, если заказ забрать негде: тогда у гостя остаётся '
+          'одна доставка, и минимальная сумма становится обязательной — '
+          'заказать меньше он уже не сможет.',
           style: TextStyle(color: Colors.white38, fontSize: 12),
         ),
         const SizedBox(height: 10),

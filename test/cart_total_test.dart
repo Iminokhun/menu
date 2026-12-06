@@ -114,6 +114,24 @@ void main() {
       expect(b.deliveryShortfall(900), 0);
     });
 
+    test('самовывоз есть, пока его не выключили', () {
+      // Старый сервер поля не присылает — самовывоз у него работает
+      final old = Branch.fromJson({
+        'id': 'b1',
+        'slug': 'center',
+        'name': 'Центр',
+      });
+      expect(old.pickupEnabled, isTrue);
+
+      final off = Branch.fromJson({
+        'id': 'b1',
+        'slug': 'center',
+        'name': 'Центр',
+        'pickup_enabled': false,
+      });
+      expect(off.pickupEnabled, isFalse);
+    });
+
     test('порога нет — доставке ничего не мешает', () {
       final b = Branch.fromJson({
         'id': 'b1',

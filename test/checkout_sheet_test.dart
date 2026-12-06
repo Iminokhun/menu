@@ -320,4 +320,53 @@ void main() {
       expect(delivery.calls, 1);
     });
   });
+
+  group('самовывоз выключён', () {
+    const onlyDelivery = Branch(
+      id: 'b1',
+      slug: 'center',
+      name: 'Андалус, Центр',
+      orderWhatsapp: '996555112233',
+      deliveryPrice: 150,
+      pickupEnabled: false,
+    );
+
+    testWidgets('выбора нет: вместо кнопок — «Только доставка»', (
+      tester,
+    ) async {
+      final delivery = _FakeDelivery();
+      await _open(tester, delivery, branch: onlyDelivery);
+
+      expect(find.text('Самовывоз'), findsNothing);
+      expect(find.text('Доставка'), findsNothing);
+      expect(find.text('Только доставка'), findsOneWidget);
+
+      // Заказ при этом оформляется как обычно
+      await tester.enterText(find.byType(TextField).at(0), 'Азамат');
+      await tester.enterText(find.byType(TextField).at(1), '0555112233');
+      await tester.enterText(find.byType(TextField).at(2), 'Киевская 95');
+      await _tapSend(tester);
+      expect(delivery.calls, 1);
+      expect(delivery.last?.type, OrderType.delivery);
+    });
+
+    testWidgets('в самовывоз не зовут, когда его нет', (tester) async {
+      await _open(
+        tester,
+        _FakeDelivery(),
+        branch: const Branch(
+          id: 'b1',
+          slug: 'center',
+          name: 'Андалус, Центр',
+          orderWhatsapp: '996555112233',
+          minOrder: 900,
+          pickupEnabled: false,
+        ),
+      );
+
+      expect(find.text('Минимальный заказ на доставку 900 с.'), findsOneWidget);
+      expect(find.text('Добавьте ещё на 340 с.'), findsOneWidget);
+      expect(find.textContaining('выберите самовывоз'), findsNothing);
+    });
+  });
 }

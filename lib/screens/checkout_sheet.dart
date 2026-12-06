@@ -342,10 +342,12 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      l.minOrderAddMore.replaceAll(
-                        '%s',
-                        '${money(left)} ${l.som}',
-                      ),
+                      // Звать в самовывоз, которого у филиала нет, —
+                      // издевательство: тогда просто сколько добрать
+                      (widget.branch.pickupEnabled
+                              ? l.minOrderAddMore
+                              : l.minOrderAddMoreNoPickup)
+                          .replaceAll('%s', '${money(left)} ${l.som}'),
                       style: TextStyle(
                         color: config.text.withValues(alpha: 0.75),
                         fontSize: 13,
@@ -360,14 +362,41 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
       );
 
   /// Доставка или самовывоз. Две кнопки, а не список: выбор всего из двух,
-  /// и он должен быть виден сразу
-  Widget _typeSwitch(ThemeConfig config, AppLocalizations l) => Row(
-    children: [
-      Expanded(child: _typeButton(config, OrderType.delivery, l.delivery)),
-      const SizedBox(width: 10),
-      Expanded(child: _typeButton(config, OrderType.pickup, l.pickup)),
-    ],
-  );
+  /// и он должен быть виден сразу.
+  ///
+  /// Кафе может самовывоз выключить — тогда выбора нет вовсе, и вместо
+  /// кнопок стоит строка. Одинокая нажатая кнопка «Доставка», которая
+  /// никуда не переключается, выглядела бы сломанной, а молчание скрыло
+  /// бы от гостя, что забрать заказ самому здесь нельзя.
+  Widget _typeSwitch(ThemeConfig config, AppLocalizations l) =>
+      widget.branch.pickupEnabled
+      ? Row(
+          children: [
+            Expanded(
+              child: _typeButton(config, OrderType.delivery, l.delivery),
+            ),
+            const SizedBox(width: 10),
+            Expanded(child: _typeButton(config, OrderType.pickup, l.pickup)),
+          ],
+        )
+      : Row(
+          children: [
+            Icon(
+              Icons.delivery_dining_outlined,
+              size: 20,
+              color: config.accent,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              l.deliveryOnly,
+              style: TextStyle(
+                color: config.text.withValues(alpha: 0.8),
+                fontSize: 15,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        );
 
   Widget _typeButton(ThemeConfig config, OrderType type, String label) {
     final selected = _type == type;

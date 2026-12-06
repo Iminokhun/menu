@@ -46,6 +46,9 @@ class Branch {
   /// Минимальная сумма заказа с доставкой. 0 — порога нет.
   final double minOrder;
 
+  /// Принимает ли филиал самовывоз. Выключают те, кто только возит.
+  final bool pickupEnabled;
+
   /// Выдано ли филиалу право принимать отзывы. Решает владелец платформы.
   /// Отзыв никуда не пересылается — он сохраняется и виден кафе в админке.
   final bool reviewsEnabled;
@@ -85,6 +88,7 @@ class Branch {
     this.orderWhatsapp = '',
     this.deliveryPrice = 0,
     this.minOrder = 0,
+    this.pickupEnabled = true,
     this.reviewsEnabled = false,
   });
 
@@ -111,6 +115,9 @@ class Branch {
       deliveryPrice: jsonDouble(json['delivery_price']),
       // Старая копия меню порога не знает: заказ пройдёт как раньше
       minOrder: jsonDouble(json['min_order']),
+      // И про самовывоз не знает: `!= false`, а не `== true`, — пропавшее
+      // поле не должно отнимать у гостя способ получения
+      pickupEnabled: json['pickup_enabled'] != false,
       // Старая копия меню этого ключа не знает: кнопка отзыва просто не
       // появится, пока меню не обновится
       reviewsEnabled: json['reviews_enabled'] == true,

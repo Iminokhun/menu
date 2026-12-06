@@ -98,6 +98,9 @@ create table if not exists branches (
   -- доставки. 0 — порога нет. Самовывоза не касается: гость приходит сам,
   -- и возить кафе ничего не нужно
   min_order real not null default 0,
+  -- Принимает ли филиал самовывоз. Выключают те, кто только возит: иначе
+  -- гость оформит самовывоз и приедет туда, где его заказ никто не ждёт
+  pickup_enabled integer not null default 1,
   -- Право принимать заказы с сайта. Выдаёт только superadmin, и каждому
   -- филиалу отдельно: у кафе бывает точка с доставкой и точка, где заказы
   -- принимать некому. Пока право не выдано, номер WhatsApp гостю не
@@ -302,6 +305,15 @@ void _migrate(Database db) {
   if (!branchCols.contains('min_order')) {
     db.execute(
       'alter table branches add column min_order real not null default 0',
+    );
+  }
+
+  // Самовывоз: у филиалов, заведённых раньше, он работал всегда —
+  // задним числом его никому не выключаем
+  if (!branchCols.contains('pickup_enabled')) {
+    db.execute(
+      'alter table branches add column pickup_enabled integer not null '
+      'default 1',
     );
   }
 
@@ -559,6 +571,7 @@ const boolColumns = {
   'show_in_catalog',
   'orders_enabled',
   'reviews_enabled',
+  'pickup_enabled',
 };
 
 Map<String, Object?> rowToJson(Row row) {

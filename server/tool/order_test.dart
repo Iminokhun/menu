@@ -757,6 +757,42 @@ Future<void> main() async {
     });
     expect('порог снимается нулём', code == 200, code);
 
+    // --- Самовывоз можно выключить ---
+    (code, _) = await admin('PATCH', '/api/admin/branches/$_branchId', mine, {
+      'pickup_enabled': false,
+    });
+    expect('кафе выключает самовывоз', code == 200, code);
+    (pubStatus, pubBody) = await get('/api/public/branch/center');
+    expect(
+      'гость получает это булевым полем, а не единицей',
+      (pubBody as Map)['pickup_enabled'] == false,
+      pubBody,
+    );
+    for (final bad in ['да', 1, '']) {
+      (code, _) = await admin('PATCH', '/api/admin/branches/$_branchId', mine, {
+        'pickup_enabled': bad,
+      });
+      expect('самовывоз «$bad» — не «да» и не «нет», 400', code == 400, code);
+    }
+    // Самовывоз, пришедший при выключенном самовывозе, сервер сохраняет
+    // по той же причине, что и заказ ниже порога: сообщение в WhatsApp
+    // уже ушло, и кафе лучше увидеть заказ и перезвонить, чем не увидеть
+    (status, body) = await post(_order(type: 'pickup', code: 'NOPICK'));
+    expect(
+      'самовывоз при выключенном самовывозе не теряется',
+      status == 201,
+      '$status $body',
+    );
+    (code, _) = await admin('PATCH', '/api/admin/branches/$_branchId', mine, {
+      'pickup_enabled': true,
+    });
+    (pubStatus, pubBody) = await get('/api/public/branch/center');
+    expect(
+      'и включается обратно',
+      code == 200 && (pubBody as Map)['pickup_enabled'] == true,
+      pubBody,
+    );
+
     // --- Предел частоты: отдельный сервер с узким окном ---
     final tight = Api(
       db,
