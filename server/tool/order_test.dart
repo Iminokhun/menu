@@ -709,6 +709,54 @@ Future<void> main() async {
       '$status ${addrRow['address']}',
     );
 
+    // --- Минимальная сумма заказа ---
+    // Порог кафе вписывает себе само — как и стоимость доставки
+    (code, _) = await admin('PATCH', '/api/admin/branches/$_branchId', mine, {
+      'min_order': 500,
+    });
+    expect('кафе задаёт минимальную сумму заказа', code == 200, code);
+    (pubStatus, pubBody) = await get('/api/public/branch/center');
+    expect(
+      'и гость получает её вместе с меню: иначе порог ему не показать',
+      pubStatus == 200 && (pubBody as Map)['min_order'] == 500,
+      pubBody,
+    );
+    for (final bad in [-1, 'много', 100001]) {
+      (code, _) = await admin('PATCH', '/api/admin/branches/$_branchId', mine, {
+        'min_order': bad,
+      });
+      expect('минимальная сумма «$bad» → 400', code == 400, code);
+    }
+    expect(
+      'после отказов в базе остался прежний порог',
+      db
+              .select('select min_order from branches where id = ?', [
+                _branchId,
+              ])
+              .first['min_order'] ==
+          500,
+    );
+    // Заказ ниже порога сервер всё равно сохраняет. Ссылка в WhatsApp у
+    // гостя к этому моменту открыта, отказ её не отзовёт — кафе получило
+    // бы сообщение, которого нет в разделе «Заказы»
+    (status, body) = await post(
+      _order(
+        code: 'LOWSUM',
+        items: [
+          {'product_id': 'p2', 'portion': '', 'qty': 1, 'name': 'Чай'},
+        ],
+      ),
+    );
+    expect(
+      'заказ ниже порога не теряется, а сохраняется как есть',
+      status == 201 && body['items_total'] == 120,
+      '$status $body',
+    );
+    (code, _) = await admin('PATCH', '/api/admin/branches/$_branchId', mine, {
+      'min_order': 0,
+    });
+    expect('порог снимается нулём', code == 200, code);
+
     // --- Предел частоты: отдельный сервер с узким окном ---
     final tight = Api(
       db,

@@ -37,6 +37,7 @@ class _AdminShopScreenState extends State<AdminShopScreen> {
   final _slugCtrl = TextEditingController();
   final _orderWaCtrl = TextEditingController();
   final _deliveryPriceCtrl = TextEditingController();
+  final _minOrderCtrl = TextEditingController();
   /// Ссылка QR, которая сейчас записана у филиала
   String _savedQrUrl = '';
   String _logoUrl = '';
@@ -110,6 +111,7 @@ class _AdminShopScreenState extends State<AdminShopScreen> {
     _slugCtrl.dispose();
     _orderWaCtrl.dispose();
     _deliveryPriceCtrl.dispose();
+    _minOrderCtrl.dispose();
     super.dispose();
   }
 
@@ -156,6 +158,7 @@ class _AdminShopScreenState extends State<AdminShopScreen> {
         _ordersAllowed = data['orders_enabled'] == true;
         _reviewsAllowed = data['reviews_enabled'] == true;
         _deliveryPriceCtrl.text = _money(jsonDouble(data['delivery_price']));
+        _minOrderCtrl.text = _money(jsonDouble(data['min_order']));
         _logoUrl = (data['logo_url'] as String?) ?? '';
         _savedQrUrl = (data['qr_url'] as String?) ?? '';
         _languages = Branch.fromJson(data).languages;
@@ -208,6 +211,11 @@ class _AdminShopScreenState extends State<AdminShopScreen> {
       _toast('Стоимость доставки: введите число от 0', isError: true);
       return;
     }
+    final minOrder = _minOrder;
+    if (minOrder == null) {
+      _toast('Минимальная сумма заказа: введите число от 0', isError: true);
+      return;
+    }
 
     setState(() => _saving = true);
     try {
@@ -223,6 +231,7 @@ class _AdminShopScreenState extends State<AdminShopScreen> {
         'qr_url': _qrLink ?? _savedQrUrl,
         'order_whatsapp': orderWa,
         'delivery_price': deliveryPrice,
+        'min_order': minOrder,
       });
 
       // Сервер вернул обновлённую строку — обновляем текущий филиал, чтобы
@@ -891,6 +900,21 @@ class _AdminShopScreenState extends State<AdminShopScreen> {
           keyboard: TextInputType.number,
           hint: 'Прибавится к заказу с доставкой. 0 или пусто — бесплатно',
         ),
+        const SizedBox(height: 12),
+        _field(
+          _minOrderCtrl,
+          'Минимальная сумма заказа',
+          icon: Icons.shopping_basket_outlined,
+          keyboard: TextInputType.number,
+          hint: 'Только для доставки. 0 или пусто — заказывают на любую сумму',
+        ),
+        const SizedBox(height: 6),
+        const Text(
+          'Считается по сумме блюд, без стоимости доставки. Гость видит порог '
+          'в корзине, а самовывоз оформляется на любую сумму — иначе гостю с '
+          'маленьким заказом пришлось бы уйти ни с чем.',
+          style: TextStyle(color: Colors.white38, fontSize: 12),
+        ),
         const SizedBox(height: 10),
         const Text(
           'Гость отправляет сообщение сам, поэтому сверяйтесь с разделом '
@@ -954,12 +978,18 @@ class _AdminShopScreenState extends State<AdminShopScreen> {
       normalizeWaPhone(_orderWaCtrl.text, defaultCountryCode: _countryCode);
 
   /// Стоимость доставки. `null` — введено не число.
+  double? get _deliveryPrice => _moneyInput(_deliveryPriceCtrl);
+
+  /// Минимальная сумма заказа с доставкой. `null` — введено не число.
+  double? get _minOrder => _moneyInput(_minOrderCtrl);
+
+  /// Деньги из поля ввода: пусто — 0, `null` — введено не число.
   ///
   /// Запятая обязательна к разбору: на русской раскладке набирают «150,00»,
   /// а `double.tryParse` на такой строке молча вернул бы null и поле
   /// сохранилось бы пустым.
-  double? get _deliveryPrice {
-    final t = _deliveryPriceCtrl.text.trim().replaceAll(',', '.');
+  static double? _moneyInput(TextEditingController ctrl) {
+    final t = ctrl.text.trim().replaceAll(',', '.');
     if (t.isEmpty) return 0;
     final v = double.tryParse(t);
     if (v == null || v < 0 || !v.isFinite) return null;

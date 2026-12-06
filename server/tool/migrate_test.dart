@@ -233,10 +233,20 @@ void main() {
           orderCols.contains('delivery_price'),
       orderCols,
     );
+    expect(
+      'и min_order — своей проверкой: он появился позже остальных',
+      orderCols.contains('min_order'),
+      orderCols,
+    );
     final branchRow = db.select('select * from branches limit 1').first;
     expect(
       'у старых филиалов заказы выключены, доставка 0',
       branchRow['order_whatsapp'] == '' && branchRow['delivery_price'] == 0,
+      branchRow,
+    );
+    expect(
+      'и порога у них нет — заказывают на любую сумму, как раньше',
+      branchRow['min_order'] == 0,
       branchRow,
     );
     // Право на заказы — услуга от владельца платформы, а не настройка

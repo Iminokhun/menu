@@ -43,6 +43,9 @@ class Branch {
   /// Стоимость доставки. 0 — бесплатно.
   final double deliveryPrice;
 
+  /// Минимальная сумма заказа с доставкой. 0 — порога нет.
+  final double minOrder;
+
   /// Выдано ли филиалу право принимать отзывы. Решает владелец платформы.
   /// Отзыв никуда не пересылается — он сохраняется и виден кафе в админке.
   final bool reviewsEnabled;
@@ -52,6 +55,18 @@ class Branch {
   /// или он может быть испорчен — тогда ссылка вела бы в никуда.
   bool get canOrderByWhatsapp =>
       RegExp(r'^\d{10,15}$').hasMatch(orderWhatsapp);
+
+  /// Сколько не хватает до минимального заказа с доставкой; 0 — хватает.
+  ///
+  /// Считается по сумме блюд, без стоимости доставки: иначе гость добирал
+  /// бы порог ценой самой доставки, то есть ничего бы не добирал.
+  ///
+  /// Живёт здесь, а не на экранах: порог показывает и корзина, и
+  /// оформление заказа, и расходиться им нельзя.
+  double deliveryShortfall(double itemsTotal) {
+    final left = minOrder - itemsTotal;
+    return left > 0 ? left : 0;
+  }
 
   const Branch({
     required this.id,
@@ -69,6 +84,7 @@ class Branch {
     this.languages = const ['ru'],
     this.orderWhatsapp = '',
     this.deliveryPrice = 0,
+    this.minOrder = 0,
     this.reviewsEnabled = false,
   });
 
@@ -93,6 +109,8 @@ class Branch {
       languages: _languages(json['languages']),
       orderWhatsapp: (json['order_whatsapp'] as String?) ?? '',
       deliveryPrice: jsonDouble(json['delivery_price']),
+      // Старая копия меню порога не знает: заказ пройдёт как раньше
+      minOrder: jsonDouble(json['min_order']),
       // Старая копия меню этого ключа не знает: кнопка отзыва просто не
       // появится, пока меню не обновится
       reviewsEnabled: json['reviews_enabled'] == true,

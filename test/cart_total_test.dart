@@ -100,6 +100,30 @@ void main() {
       expect(b.canOrderByWhatsapp, isTrue);
     });
 
+    test('минимальная сумма заказа читается с сервера', () {
+      final b = Branch.fromJson({
+        'id': 'b1',
+        'slug': 'center',
+        'name': 'Центр',
+        'min_order': 500,
+      });
+      expect(b.minOrder, 500);
+      // Не хватает ровно разницы, а ровная сумма уже проходит
+      expect(b.deliveryShortfall(120), 380);
+      expect(b.deliveryShortfall(500), 0);
+      expect(b.deliveryShortfall(900), 0);
+    });
+
+    test('порога нет — доставке ничего не мешает', () {
+      final b = Branch.fromJson({
+        'id': 'b1',
+        'slug': 'center',
+        'name': 'Центр',
+      });
+      expect(b.minOrder, 0);
+      expect(b.deliveryShortfall(0), 0);
+    });
+
     test('сохранённая копия меню от старой версии — заказов просто нет', () {
       final b = Branch.fromJson({'id': 'b1', 'slug': 'center', 'name': 'Центр'});
       expect(b.orderWhatsapp, '');

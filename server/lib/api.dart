@@ -44,6 +44,7 @@ const _branchFields = {
   'languages',
   'order_whatsapp',
   'delivery_price',
+  'min_order',
   ...styleColumns,
   ...locationColumns,
 };
@@ -754,6 +755,13 @@ class Api {
           return v.toDouble();
         }
         throw ApiError(400, 'Стоимость доставки: число от 0');
+      case 'min_order':
+        // Потолок тот же, что у доставки. Порог выше любого заказа означал
+        // бы, что доставка не сработает никогда, а кафе об этом не узнает
+        if (v is num && v.isFinite && v >= 0 && v <= 100000) {
+          return v.toDouble();
+        }
+        throw ApiError(400, 'Минимальная сумма заказа: число от 0');
       case 'status':
         if (v == 'new' || v == 'done') return v;
         throw ApiError(400, 'Неизвестная отметка заказа');
@@ -1211,6 +1219,11 @@ class Api {
       });
     }
 
+    // Порог min_order здесь намеренно не проверяется. К этому моменту
+    // ссылка в WhatsApp у гостя уже открыта, и отказ её не отзовёт: кафе
+    // получило бы сообщение, которого нет в разделе «Заказы» — хуже, чем
+    // заказ ниже порога. Не пустить гостя дальше корзины — дело меню, а
+    // сюда заказ доходит либо из устаревшей копии меню, либо в обход её
     final deliveryTotal = isDelivery
         ? ((branch['delivery_price'] as num?)?.toDouble() ?? 0)
         : 0.0;

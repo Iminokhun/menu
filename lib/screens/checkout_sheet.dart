@@ -211,6 +211,10 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
       valueListenable: globalCart,
       builder: (context, cart, child) {
         final items = cartTotal(cart);
+        // Доставка ниже порога не отправляется. Самовывоз — отправляется
+        // всегда: гость приходит сам, и порог его не касается
+        final shortfall =
+            _isDelivery ? widget.branch.deliveryShortfall(items) : 0.0;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           mainAxisSize: MainAxisSize.min,
@@ -218,6 +222,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
             _title(config, l.checkout),
             const SizedBox(height: 10),
             _typeSwitch(config, l),
+            if (shortfall > 0) _minOrderNote(config, l, shortfall),
             const SizedBox(height: 18),
             _field(
               config,
@@ -270,7 +275,9 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
             SizedBox(
               height: 56,
               child: ElevatedButton(
-                onPressed: cart.isEmpty ? null : _submit,
+                // Кнопка выключена, а не ругается после нажатия:
+                // причина уже написана над формой
+                onPressed: cart.isEmpty || shortfall > 0 ? null : _submit,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: config.accent,
                   foregroundColor: config.onAccent,
@@ -294,6 +301,63 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
       },
     );
   }
+
+  /// Почему доставку сейчас не отправить и что с этим делать.
+  ///
+  /// Появляется сразу, как выбрана доставка, а не после нажатия кнопки:
+  /// заполнить пять полей и только тогда узнать о пороге — обидно.
+  Widget _minOrderNote(ThemeConfig config, AppLocalizations l, double left) =>
+      Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: config.accent.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: config.accent.withValues(alpha: 0.4)),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.delivery_dining_outlined,
+                size: 20,
+                color: config.accent,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l.minOrderDelivery.replaceAll(
+                        '%s',
+                        '${money(widget.branch.minOrder)} ${l.som}',
+                      ),
+                      style: TextStyle(
+                        color: config.text,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      l.minOrderAddMore.replaceAll(
+                        '%s',
+                        '${money(left)} ${l.som}',
+                      ),
+                      style: TextStyle(
+                        color: config.text.withValues(alpha: 0.75),
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
 
   /// Доставка или самовывоз. Две кнопки, а не список: выбор всего из двух,
   /// и он должен быть виден сразу

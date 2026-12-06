@@ -94,6 +94,10 @@ create table if not exists branches (
   order_whatsapp text not null default '',
   -- Стоимость доставки, в тех же единицах, что цены блюд. 0 — бесплатно
   delivery_price real not null default 0,
+  -- Минимальная сумма заказа с доставкой: сумма блюд, без стоимости самой
+  -- доставки. 0 — порога нет. Самовывоза не касается: гость приходит сам,
+  -- и возить кафе ничего не нужно
+  min_order real not null default 0,
   -- Право принимать заказы с сайта. Выдаёт только superadmin, и каждому
   -- филиалу отдельно: у кафе бывает точка с доставкой и точка, где заказы
   -- принимать некому. Пока право не выдано, номер WhatsApp гостю не
@@ -291,6 +295,14 @@ void _migrate(Database db) {
         'alter table branches add column delivery_price real not null default 0',
       );
     });
+  }
+
+  // Минимальная сумма заказа появилась позже доставки, поэтому своей
+  // проверкой: у баз между двумя обновлениями order_whatsapp уже есть
+  if (!branchCols.contains('min_order')) {
+    db.execute(
+      'alter table branches add column min_order real not null default 0',
+    );
   }
 
   // Оплата. Кафе, заведённые до неё, получают пробный месяц: иначе в день

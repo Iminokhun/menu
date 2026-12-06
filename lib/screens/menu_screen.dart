@@ -668,6 +668,39 @@ class _CartSheet extends StatelessWidget {
     globalCart.value = [];
   }
 
+  /// Сколько не хватает до минимального заказа с доставкой; 0 — хватает
+  /// или порога нет.
+  double _shortfall(double total) =>
+      currentBranch.value?.deliveryShortfall(total) ?? 0;
+
+  /// Порог доставки прямо в корзине: иначе гость узнал бы о нём только в
+  /// оформлении, куда как раз и шёл заказывать доставку.
+  ///
+  /// Кнопка заказа при этом работает: самовывоз можно оформить на любую
+  /// сумму, и упираться в тупик гостю не за что.
+  Widget _minOrderHint(ThemeConfig config, AppLocalizations l) => Padding(
+    padding: const EdgeInsets.only(top: 14),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(Icons.delivery_dining_outlined, size: 18, color: config.accent),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            l.minOrderDelivery.replaceAll(
+              '%s',
+              '${money(currentBranch.value?.minOrder ?? 0)} ${l.som}',
+            ),
+            style: TextStyle(
+              color: config.text.withValues(alpha: 0.75),
+              fontSize: 13,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<Locale>(
@@ -860,6 +893,8 @@ class _CartSheet extends StatelessWidget {
                           if (OrderDelivery.forBranch(
                             currentBranch.value,
                           ).canOrder) ...[
+                            if (_shortfall(total) > 0)
+                              _minOrderHint(config, l),
                             const SizedBox(height: 20),
                             SizedBox(
                               width: double.infinity,

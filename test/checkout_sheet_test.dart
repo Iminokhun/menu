@@ -45,7 +45,23 @@ const _branch = Branch(
   deliveryPrice: 150,
 );
 
-Future<void> _open(WidgetTester tester, OrderDelivery delivery) async {
+/// Тот же филиал, но с порогом доставки выше корзины: 2×280 = 560 при
+/// пороге 900, не хватает 340
+const _minOrderBranch = Branch(
+  id: 'b1',
+  slug: 'center',
+  name: 'Андалус, Центр',
+  address: 'ул. Киевская 95, 2 этаж',
+  orderWhatsapp: '996555112233',
+  deliveryPrice: 150,
+  minOrder: 900,
+);
+
+Future<void> _open(
+  WidgetTester tester,
+  OrderDelivery delivery, {
+  Branch branch = _branch,
+}) async {
   tester.view.physicalSize = const Size(900, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -68,7 +84,7 @@ Future<void> _open(WidgetTester tester, OrderDelivery delivery) async {
         GlobalWidgetsLocalizations.delegate,
       ],
       home: Scaffold(
-        body: CheckoutSheet(branch: _branch, delivery: delivery),
+        body: CheckoutSheet(branch: branch, delivery: delivery),
       ),
     ),
   );
@@ -245,5 +261,63 @@ void main() {
 
     expect(find.textContaining('WhatsApp'), findsWidgets);
     expect(find.textContaining('не сохранился'), findsOneWidget);
+  });
+
+  group('минимальная сумма заказа', () {
+    testWidgets('доставка ниже порога не отправляется', (tester) async {
+      final delivery = _FakeDelivery();
+      await _open(tester, delivery, branch: _minOrderBranch);
+
+      // Гость должен узнать и порог, и сколько ему добрать
+      expect(find.text('Минимальный заказ на доставку 900 с.'), findsOneWidget);
+      expect(
+        find.text('Добавьте ещё на 340 с. или выберите самовывоз'),
+        findsOneWidget,
+      );
+
+      // Форма заполнена: дело не в имени и телефоне, а именно в пороге
+      await tester.enterText(find.byType(TextField).at(0), 'Азамат');
+      await tester.enterText(find.byType(TextField).at(1), '0555112233');
+      await tester.enterText(find.byType(TextField).at(2), 'Киевская 95');
+      await _tapSend(tester);
+      expect(delivery.calls, 0);
+    });
+
+    testWidgets('самовывоз порогом не ограничен', (tester) async {
+      final delivery = _FakeDelivery();
+      await _open(tester, delivery, branch: _minOrderBranch);
+      await tester.tap(find.text('Самовывоз'));
+      await tester.pump();
+
+      expect(find.textContaining('Минимальный заказ'), findsNothing);
+      // При самовывозе адреса нет: имя и телефон
+      await tester.enterText(find.byType(TextField).at(0), 'Азамат');
+      await tester.enterText(find.byType(TextField).at(1), '0555112233');
+      await _tapSend(tester);
+      expect(delivery.calls, 1);
+    });
+
+    testWidgets('заказ дотянул до порога — отправляется', (tester) async {
+      final delivery = _FakeDelivery();
+      // В корзине 2×280 = 560 при пороге 500
+      await _open(
+        tester,
+        delivery,
+        branch: const Branch(
+          id: 'b1',
+          slug: 'center',
+          name: 'Андалус, Центр',
+          orderWhatsapp: '996555112233',
+          minOrder: 500,
+        ),
+      );
+
+      expect(find.textContaining('Минимальный заказ'), findsNothing);
+      await tester.enterText(find.byType(TextField).at(0), 'Азамат');
+      await tester.enterText(find.byType(TextField).at(1), '0555112233');
+      await tester.enterText(find.byType(TextField).at(2), 'Киевская 95');
+      await _tapSend(tester);
+      expect(delivery.calls, 1);
+    });
   });
 }
