@@ -1,6 +1,7 @@
 import 'package:cafe_andalus_menu/l10n/app_localizations.dart';
 import 'package:cafe_andalus_menu/models/branch.dart';
 import 'package:cafe_andalus_menu/models/product.dart';
+import 'package:cafe_andalus_menu/order/guest_details.dart';
 import 'package:cafe_andalus_menu/order/order_delivery.dart';
 import 'package:cafe_andalus_menu/order/order_message.dart';
 import 'package:cafe_andalus_menu/screens/checkout_sheet.dart';
@@ -100,6 +101,8 @@ Future<void> _tapSend(WidgetTester tester) async {
 
 void main() {
   setUpAll(() => GoogleFonts.config.allowRuntimeFetching = false);
+  // Введённое переживает закрытие шторки — в том числе из прошлого теста
+  setUp(forgetGuestDetails);
 
   group('кому доступен заказ', () {
     // Тесты идут не в браузере, значит kIsWeb == false — это ровно случай
@@ -318,6 +321,90 @@ void main() {
       await tester.enterText(find.byType(TextField).at(2), 'Киевская 95');
       await _tapSend(tester);
       expect(delivery.calls, 1);
+    });
+  });
+
+  group('введённое не пропадает', () {
+    /// Закрыть шторку: состояние умирает, как при возврате в меню
+    Future<void> close(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    }
+
+    testWidgets('гость ушёл за блюдом и вернулся в заполненную форму', (
+      tester,
+    ) async {
+      await _open(tester, _FakeDelivery());
+      await tester.enterText(find.byType(TextField).at(0), 'Азамат');
+      await tester.enterText(find.byType(TextField).at(1), '0555112233');
+      await tester.enterText(find.byType(TextField).at(2), 'Киевская 95');
+      await tester.enterText(find.byType(TextField).at(3), 'Домофон 12');
+      await close(tester);
+
+      await _open(tester, _FakeDelivery());
+      expect(find.text('Азамат'), findsOneWidget);
+      expect(find.text('0555112233'), findsOneWidget);
+      expect(find.text('Киевская 95'), findsOneWidget);
+      expect(find.text('Домофон 12'), findsOneWidget);
+    });
+
+    testWidgets('выбранный самовывоз тоже запоминается', (tester) async {
+      await _open(tester, _FakeDelivery());
+      await tester.tap(find.text('Самовывоз'));
+      await tester.pump();
+      await close(tester);
+
+      await _open(tester, _FakeDelivery());
+      // Адреса у самовывоза нет — по нему и видно, что выбор не сбросился
+      expect(find.text('Забрать в кафе: Андалус, Центр, ул. Киевская 95, 2 этаж'),
+          findsOneWidget);
+    });
+
+    testWidgets('самовывоз выключили, пока гость ходил, — снова доставка', (
+      tester,
+    ) async {
+      await _open(tester, _FakeDelivery());
+      await tester.tap(find.text('Самовывоз'));
+      await tester.pump();
+      await close(tester);
+
+      await _open(
+        tester,
+        _FakeDelivery(),
+        branch: const Branch(
+          id: 'b1',
+          slug: 'center',
+          name: 'Андалус, Центр',
+          orderWhatsapp: '996555112233',
+          pickupEnabled: false,
+        ),
+      );
+      expect(find.text('Только доставка'), findsOneWidget);
+      expect(find.text('Адрес доставки'), findsOneWidget);
+    });
+
+    testWidgets('заказ отправлен — контакты забыты вместе с корзиной', (
+      tester,
+    ) async {
+      // Весь путь целиком: заполнил, сходил за блюдом, вернулся, отправил.
+      // Без первого захода забывать было бы нечего, и проверка прошла бы
+      // даже со сломанным кодом
+      await _open(tester, _FakeDelivery());
+      await tester.enterText(find.byType(TextField).at(0), 'Азамат');
+      await tester.enterText(find.byType(TextField).at(1), '0555112233');
+      await tester.enterText(find.byType(TextField).at(2), 'Киевская 95');
+      await close(tester);
+
+      final delivery = _FakeDelivery();
+      await _open(tester, delivery);
+      expect(find.text('Азамат'), findsOneWidget);
+      await _tapSend(tester);
+      expect(delivery.calls, 1);
+      await close(tester);
+
+      await _open(tester, _FakeDelivery());
+      expect(find.text('Азамат'), findsNothing);
+      expect(find.text('0555112233'), findsNothing);
     });
   });
 

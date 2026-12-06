@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart';
+
+import '../order/guest_details.dart';
 import 'package:flutter/services.dart';
 
 import 'json_read.dart';
@@ -125,6 +127,8 @@ void bindCartToBranch(String slug) {
   _cartBranch = slug;
   if (globalCart.value.isEmpty) return;
   globalCart.value = [];
+  // Контакты живут столько же, сколько корзина
+  forgetGuestDetails();
   cartDropped.value = true;
 }
 

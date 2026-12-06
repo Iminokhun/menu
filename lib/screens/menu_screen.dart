@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import '../config/current_branch.dart';
 import '../menu_store.dart';
 import '../models/product.dart';
+import '../order/guest_details.dart';
 import '../order/order_delivery.dart';
 import '../widgets/auth_image.dart';
 import '../widgets/cart_fab.dart';
@@ -666,6 +667,8 @@ class _CartSheet extends StatelessWidget {
 
   void _clearCart() {
     globalCart.value = [];
+    // Гость стёр заказ — незачем помнить, куда его было везти
+    forgetGuestDetails();
   }
 
   /// Сколько не хватает до минимального заказа с доставкой; 0 — хватает

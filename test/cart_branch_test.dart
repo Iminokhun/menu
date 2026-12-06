@@ -11,6 +11,7 @@ import 'package:cafe_andalus_menu/l10n/app_localizations.dart';
 import 'package:cafe_andalus_menu/menu_store.dart';
 import 'package:cafe_andalus_menu/models/branch.dart';
 import 'package:cafe_andalus_menu/models/product.dart';
+import 'package:cafe_andalus_menu/order/guest_details.dart';
 import 'package:cafe_andalus_menu/screens/welcome_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -79,6 +80,21 @@ void main() {
       // И «Обновить» корзину не роняет
       await s.refresh();
       expect(globalCart.value, hasLength(1));
+    });
+
+    test('другое кафе — забыты и контакты, не только блюда', () {
+      bindCartToBranch('maksat');
+      fillCart();
+      guestDetails = const GuestDetails(
+        name: 'Азамат',
+        phone: '0555112233',
+        address: 'Киевская 95',
+      );
+
+      bindCartToBranch('andalus');
+      expect(globalCart.value, isEmpty);
+      expect(guestDetails.name, '');
+      expect(guestDetails.address, '');
     });
 
     test('пустую корзину обнулять не о чем сообщать', () {

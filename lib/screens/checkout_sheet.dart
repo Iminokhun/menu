@@ -10,6 +10,7 @@ import '../menu_store.dart';
 import '../models/branch.dart';
 import '../models/product.dart';
 import '../open_link.dart';
+import '../order/guest_details.dart';
 import '../order/order_delivery.dart';
 import '../order/order_message.dart';
 import '../theme/current_theme.dart';
@@ -56,7 +57,31 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
   String? _lastLink;
 
   @override
+  void initState() {
+    super.initState();
+    final saved = guestDetails;
+    _name.text = saved.name;
+    _phone.text = saved.phone;
+    _address.text = saved.address;
+    _comment.text = saved.comment;
+    // Самовывоз могли выключить, пока гость ходил за блюдом
+    _type = widget.branch.pickupEnabled ? saved.type : OrderType.delivery;
+  }
+
+  @override
   void dispose() {
+    // Заказ ушёл — контакты забыты вместе с корзиной (см. _submit).
+    // Во всех остальных случаях гость закрыл шторку, чтобы вернуться:
+    // добавить блюдо, свериться с ценой, уточнить адрес
+    if (!_sent) {
+      guestDetails = GuestDetails(
+        name: _name.text,
+        phone: _phone.text,
+        address: _address.text,
+        comment: _comment.text,
+        type: _type,
+      );
+    }
     _name.dispose();
     _phone.dispose();
     _address.dispose();
@@ -117,6 +142,7 @@ class _CheckoutSheetState extends State<CheckoutSheet> {
     );
 
     globalCart.value = [];
+    forgetGuestDetails();
     setState(() => _sent = true);
 
     unawaited(
