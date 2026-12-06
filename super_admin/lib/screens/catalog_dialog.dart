@@ -5,8 +5,10 @@ import '../api_client.dart';
 import '../photo_shrink.dart';
 import '../picker_options.dart';
 
-/// Карточка кафе в каталоге на главной сайта: показывать ли кафе гостям,
-/// описание, логотип и обложка. Возвращает true, если что-то изменилось.
+/// Карточка кафе в каталоге на главной сайта и сайт самого заведения:
+/// показывать ли кафе гостям, описание, логотип, обложка и свой домен.
+/// Всё это кафе о себе рассказывает в обоих местах, поэтому и правится
+/// в одном окне. Возвращает true, если что-то изменилось.
 Future<bool> showCatalogDialog(BuildContext context, Map<String, dynamic> cafe) async {
   final changed = await showDialog<bool>(
     context: context,
@@ -35,6 +37,8 @@ class _CatalogDialogState extends State<_CatalogDialog> {
   late bool _listed = _cafe['show_in_catalog'] == true;
   late final _description =
       TextEditingController(text: (_cafe['description'] as String?) ?? '');
+  late final _domain =
+      TextEditingController(text: (_cafe['site_domain'] as String?) ?? '');
 
   /// Картинки сохраняются сразу при загрузке — диалог надо закрыть с true,
   /// даже если «Сохранить» не нажали
@@ -47,6 +51,7 @@ class _CatalogDialogState extends State<_CatalogDialog> {
   @override
   void dispose() {
     _description.dispose();
+    _domain.dispose();
     super.dispose();
   }
 
@@ -99,6 +104,7 @@ class _CatalogDialogState extends State<_CatalogDialog> {
       await api.patch('/api/super/cafes/$_id', {
         'show_in_catalog': _listed,
         'description': _description.text.trim(),
+        'site_domain': _domain.text.trim(),
       });
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -116,7 +122,7 @@ class _CatalogDialogState extends State<_CatalogDialog> {
     return AlertDialog(
       backgroundColor: _surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: Text('Каталог: «${_cafe['name']}»',
+      title: Text('Каталог и сайт: «${_cafe['name']}»',
           style: const TextStyle(color: Colors.white, fontSize: 18)),
       content: SizedBox(
         width: 420,
@@ -153,6 +159,28 @@ class _CatalogDialogState extends State<_CatalogDialog> {
                   enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
                   focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: _accent)),
                 ),
+              ),
+              const SizedBox(height: 4),
+              TextField(
+                controller: _domain,
+                enabled: !_busy,
+                style: const TextStyle(color: Colors.white),
+                decoration: const InputDecoration(
+                  labelText: 'Свой домен кафе',
+                  hintText: 'andalus.kg — пусто, если своего домена нет',
+                  hintStyle: TextStyle(color: Colors.white24, fontSize: 13),
+                  labelStyle: TextStyle(color: Colors.grey, fontSize: 13),
+                  enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.white24)),
+                  focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: _accent)),
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'По этому адресу откроется сайт заведения: описание, блюда '
+                'с фото, залы и кнопка в меню. Сам домен сначала направляют '
+                'на наш сервер — пока этого не сделали, поле ни на что не '
+                'влияет. QR-коды с ?branch=... открывают меню как раньше',
+                style: TextStyle(color: Colors.white38, fontSize: 12),
               ),
               const SizedBox(height: 12),
               _imageRow('Логотип', 'logo', 'logo_url', square: true),
