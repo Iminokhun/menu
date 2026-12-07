@@ -8,7 +8,6 @@ import 'package:menu_server/db.dart';
 import 'package:menu_server/media.dart';
 import 'package:menu_server/security.dart';
 import 'package:menu_server/seo.dart';
-import 'package:menu_server/site.dart';
 import 'package:shelf/shelf.dart';
 import 'package:shelf/shelf_io.dart' as io;
 import 'package:shelf_static/shelf_static.dart';
@@ -147,30 +146,9 @@ Future<void> main(List<String> args) async {
             return superAdmin(req.change(path: 'menu-kg/'));
           }
         }
-        // Свой домен кафе: по «/» отдаём сайт заведения, а не приложение
-        // меню. QR-коды ведут на /?branch=... и продолжают открывать
-        // меню — поэтому адрес с «branch» сюда не попадает
-        if (path.isEmpty && !req.url.queryParameters.containsKey('branch')) {
-          final host = (req.headers['x-forwarded-host'] ??
-                  req.headers['host'] ??
-                  '')
-              .split(':')
-              .first
-              .toLowerCase();
-          final site = api.cafeSiteByHost(req, host);
-          if (site != null) {
-            return Response.ok(
-              site,
-              headers: {'content-type': 'text/html; charset=utf-8'},
-            );
-          }
-        }
         // Страницы для поисковиков (каталог, меню филиала, sitemap) отдаёт
         // сервер: в сайте Flutter их нет
-        if (menuWeb != null &&
-            !path.startsWith('api/') &&
-            !isSeoPath(path) &&
-            !isCafeSitePath(path)) {
+        if (menuWeb != null && !path.startsWith('api/') && !isSeoPath(path)) {
           return menuWeb(req);
         }
         return api.router.call(req);

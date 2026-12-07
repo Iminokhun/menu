@@ -15,7 +15,6 @@ import 'media.dart';
 import 'order.dart';
 import 'security.dart';
 import 'seo.dart' as seo;
-import 'site.dart' as site;
 import 'slug.dart';
 
 /// Ошибка, которую клиент увидит как `{"error": message}` с кодом [status].
@@ -337,7 +336,6 @@ class Api {
     r.get('/kafe', _seoCatalog);
     r.get('/kafe/', _seoCatalog);
     r.get('/kafe/<slug>', _seoBranch);
-    r.get('/site/<slug>', _cafeSitePreview);
     r.get('/sitemap.xml', _sitemap);
     r.get('/robots.txt', _robots);
 
@@ -998,123 +996,6 @@ class Api {
 
   Response _seoCatalog(Request req) =>
       _html(seo.catalogPage(base: _menuBase(req), cafes: _catalogCafes(req)));
-
-  /// Сайт кафе по общему домену платформы: .
-  /// На своём домене кафе та же страница открывается по «/»
-  Response _cafeSitePreview(Request req, String slug) {
-    final page = cafeSitePage(req, slug, path: site.cafeSitePath(slug));
-    return page == null
-        ? _html(seo.notFoundPage(_menuBase(req)), status: 404)
-        : _html(page);
-  }
-
-  /// Страница заведения, которому принадлежит зал [branchSlug].
-  /// `null` — такого зала нет, кафе выключено или оплата кончилась.
-  ///
-  /// Каталог на главной здесь ни при чём: на своём домене кафе
-  /// показывает себя само, даже если в общий каталог не просилось.
-  String? cafeSitePage(Request req, String branchSlug, {required String path}) {
-    final found = db.select(
-      'select c.* from cafes c join branches b on b.cafe_id = c.id '
-      'where b.slug = ? collate nocase and b.is_active = 1 '
-      'and c.is_active = 1',
-      [branchSlug],
-    );
-    if (found.isEmpty) return null;
-    final cafe = found.first;
-    final access = cafeAccess(
-      cafe['plan'] as String,
-      cafe['paid_until'] as String,
-      _today(),
-    );
-    if (access.access == Access.expired) return null;
-    final branches = db.select(
-      'select * from branches where cafe_id = ? and is_active = 1 '
-      'order by sort_order, name',
-      [cafe['id']],
-    );
-    if (branches.isEmpty) return null;
-    // Чьё меню на странице. У кафе с двумя залами гость переходит между
-    // ними полосой залов, и выбранный приходит в «zal». Чужой, закрытый
-    // или выдуманный адрес не в счёт: показываем тот, по которому
-    // страницу открыли
-    final want = req.url.queryParameters['zal'] ?? branchSlug;
-    final here = branches.firstWhere(
-      (b) => (b['slug'] as String).toLowerCase() == want.toLowerCase(),
-      orElse: () => branches.first,
-    );
-    return site.cafeSite(
-      base: _hostBase(req),
-      path: path,
-      cafe: _out(req, cafe),
-      branches: _outAll(req, branches),
-      menu: _siteMenu(req, here['id'] as String),
-      shown: _out(req, here),
-    );
-  }
-
-  /// Меню зала для его сайта: разделы по порядку, в каждом — блюда.
-  ///
-  /// Блюда без фотографии тоже берём, в отличие от прежней витрины из
-  /// шести снимков: теперь это не украшение, а само меню, и цена,
-  /// которой на странице нет, — это гость, ушедший искать её в другом
-  /// месте. Пустую плитку закрывает звезда.
-  ///
-  /// По той же причине не теряем блюда скрытого раздела и блюда вовсе
-  /// без раздела: они идут в хвост отдельным списком.
-  ///
-  /// Предел в 400 блюд — не ограничение кафе, а защита от меню, куда по
-  /// ошибке залили весь склад: такую страницу никто не дочитает, а
-  /// прислать её пришлось бы целиком.
-  List<Map<String, Object?>> _siteMenu(Request req, String branchId) {
-    final cats = db.select(
-      'select id, name, image_url from categories '
-      'where branch_id = ? and is_visible = 1 order by sort_order, name',
-      [branchId],
-    );
-    final prods = db.select(
-      'select category_id, name, description, price, image_url from products '
-      'where branch_id = ? and is_visible = 1 order by sort_order, name '
-      'limit 400',
-      [branchId],
-    );
-    final byCat = <String, List<Map<String, Object?>>>{};
-    for (final p in prods) {
-      byCat
-          .putIfAbsent((p['category_id'] as String?) ?? '', () => [])
-          .add(_out(req, p));
-    }
-    final menu = <Map<String, Object?>>[];
-    for (final c in cats) {
-      final dishes = byCat.remove(c['id'] as String);
-      if (dishes == null) continue;
-      final row = _out(req, c);
-      menu.add({
-        'name': row['name'],
-        'image_url': row['image_url'],
-        'dishes': dishes,
-      });
-    }
-    final rest = [for (final left in byCat.values) ...left];
-    if (rest.isNotEmpty) {
-      menu.add({
-        'name': menu.isEmpty ? '' : 'Остальное',
-        'image_url': '',
-        'dishes': rest,
-      });
-    }
-    return menu;
-  }
-
-  /// Адрес сайта так, как его набрал гость. В отличие от [_base] не
-  /// подменяется на PUBLIC_URL: у кафе свой домен, и canonical с чужим
-  /// адресом увёл бы поисковик на платформу
-  String _hostBase(Request req) {
-    final proto = req.headers['x-forwarded-proto'] ?? req.requestedUri.scheme;
-    final host =
-        req.headers['x-forwarded-host'] ?? req.headers['host'] ?? 'localhost';
-    return '$proto://$host';
-  }
 
   Response _seoBranch(Request req, String slug) {
     final base = _menuBase(req);
@@ -2493,54 +2374,6 @@ class Api {
     return _json(_cafeById(id), status: 201);
   }
 
-  /// Собственный домен кафе: приводится к виду «andalus.kg» и
-  /// проверяется, что его не занял кто-то другой.
-  ///
-  /// Чужой домен в этом поле увёл бы гостей чужого кафе на эту страницу,
-  /// поэтому поле правит только владелец платформы — он же и настраивает
-  /// у себя nginx, без чего домен всё равно не доедет
-  String _siteDomain(Object? raw, String cafeId) {
-    if (raw is! String) throw ApiError(400, 'Домен — текстом');
-    var d = raw.trim().toLowerCase();
-    if (d.isEmpty) return '';
-    // Пишут обычно «https://andalus.kg/» — принимаем и такое
-    d = d.replaceFirst(RegExp(r'^https?://'), '');
-    d = d.split('/').first.split('?').first;
-    if (d.startsWith('www.')) d = d.substring(4);
-    if (d.length > 100 ||
-        !RegExp(
-          r'^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$',
-        ).hasMatch(d)) {
-      throw ApiError(400, 'Домен вида andalus.kg');
-    }
-    final taken = db.select(
-      'select id from cafes where site_domain = ? and id <> ?',
-      [d, cafeId],
-    );
-    if (taken.isNotEmpty) {
-      throw ApiError(409, 'Этот домен уже у другого кафе');
-    }
-    return d;
-  }
-
-  /// Сайт кафе по домену, с которого пришёл гость. `null` — домен не
-  /// наш, либо у кафе нет ни одного включённого зала.
-  ///
-  /// Сравниваем и с «www.»: владелец кафе раздаст ссылку в любом виде,
-  /// а два домена в базе ради одного кафе — лишняя возможность ошибиться
-  String? cafeSiteByHost(Request req, String host) {
-    final h = host.startsWith('www.') ? host.substring(4) : host;
-    if (h.isEmpty) return null;
-    final found = db.select(
-      'select b.slug from cafes c join branches b on b.cafe_id = c.id '
-      'where c.site_domain = ? and b.is_active = 1 and c.is_active = 1 '
-      'order by b.sort_order, b.name limit 1',
-      [h],
-    );
-    if (found.isEmpty) return null;
-    return cafeSitePage(req, found.first['slug'] as String, path: '/');
-  }
-
   Future<Response> _updateCafe(Request req, String id) async {
     _superadmin(req);
     _cafeById(id);
@@ -2561,9 +2394,6 @@ class Api {
     }
     if (body.containsKey('show_in_catalog')) {
       data['show_in_catalog'] = toSql(body['show_in_catalog'] == true);
-    }
-    if (body.containsKey('site_domain')) {
-      data['site_domain'] = _siteDomain(body['site_domain'], id);
     }
     if (body.containsKey('description')) {
       final text = body['description'];

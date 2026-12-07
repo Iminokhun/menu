@@ -254,17 +254,6 @@ void main() {
       orderCols.contains('pickup_enabled') && branchRow['pickup_enabled'] == 1,
       branchRow,
     );
-    final cafeColumns = db
-        .select('pragma table_info(cafes)')
-        .map((r) => r['name'])
-        .toSet();
-    final cafeRow = db.select('select * from cafes limit 1').first;
-    expect(
-      'у кафе появился site_domain, и у старых он пуст — сайт на своём '
-      'домене включает владелец платформы, а не обновление сервера',
-      cafeColumns.contains('site_domain') && cafeRow['site_domain'] == '',
-      cafeRow,
-    );
     // Право на заказы — услуга от владельца платформы, а не настройка
     // кафе: задним числом оно не включается никому. И оно у каждого
     // филиала своё, в кафе такой колонки быть не должно

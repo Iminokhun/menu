@@ -27,11 +27,6 @@ create table if not exists cafes (
   description  text    not null default '',
   logo_url     text    not null default '',
   cover_url    text    not null default '',
-  -- Собственный домен кафе: по нему сервер отдаёт сайт заведения вместо
-  -- приложения меню (см. site.dart). Пусто — своего домена нет, сайт
-  -- открывается по /site/<slug зала> на общем домене платформы.
-  -- Без www и без «https://»: сервер сравнивает с Host как есть
-  site_domain  text    not null default '',
   created_at   text    not null default (datetime('now'))
 );
 
@@ -343,13 +338,6 @@ void _migrate(Database db) {
 
   // Каталог кафе на главной. Старые кафе в него не попадают, пока
   // superadmin сам не включит
-  // Собственный домен кафе. Своей проверкой: появился позже каталога
-  if (!cafeCols.contains('site_domain')) {
-    db.execute(
-      "alter table cafes add column site_domain text not null default ''",
-    );
-  }
-
   if (!cafeCols.contains('show_in_catalog')) {
     inTransaction(db, () {
       db.execute(
