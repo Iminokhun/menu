@@ -53,17 +53,37 @@ Map<String, Object?> _branch({
   'order_whatsapp': whatsapp,
 };
 
+Map<String, Object?> _dish(
+  String name,
+  double price, {
+  String image = '',
+  String note = '',
+}) => {
+  'name': name,
+  'price': price,
+  'image_url': image,
+  'description': note,
+};
+
+Map<String, Object?> _cat(
+  String name,
+  List<Map<String, Object?>> dishes, {
+  String image = '',
+}) => {'name': name, 'image_url': image, 'dishes': dishes};
+
 String _page({
   Map<String, Object?>? cafe,
   List<Map<String, Object?>>? branches,
-  List<Map<String, Object?>> dishes = const [],
+  List<Map<String, Object?>> menu = const [],
+  Map<String, Object?>? shown,
   String path = '/',
 }) => cafeSite(
   base: _base,
   path: path,
   cafe: cafe ?? _cafe(),
   branches: branches ?? [_branch()],
-  dishes: dishes,
+  menu: menu,
+  shown: shown,
 );
 
 void _seed(Database db) {
@@ -102,8 +122,20 @@ void _seed(Database db) {
     "('b5', 'cafe-debt', 'debt', 'Зал', 1)",
   );
   db.execute(
+    "insert into categories (id, branch_id, name, image_url, sort_order) "
+    "values ('cat1', 'b1', 'Горячее', '/uploads/cafe-1/cat1.jpg', 1)",
+  );
+  db.execute(
+    "insert into categories (id, branch_id, name, sort_order) values "
+    "('cat2', 'b1', 'Напитки', 2)",
+  );
+  db.execute(
+    "insert into categories (id, branch_id, name, is_visible, sort_order) "
+    "values ('cat9', 'b1', 'Снятый раздел', 0, 3)",
+  );
+  db.execute(
     "insert into categories (id, branch_id, name) values "
-    "('cat1', 'b1', 'Горячее')",
+    "('cat3', 'b2', 'Кухня Монте')",
   );
   db.execute(
     "insert into products (id, branch_id, category_id, name, price, "
@@ -120,19 +152,36 @@ void _seed(Database db) {
     "image_url, is_visible) values ('p3', 'b1', 'cat1', 'Спрятанное', 300, "
     "'/uploads/cafe-1/hidden.jpg', 0)",
   );
+  db.execute(
+    "insert into products (id, branch_id, category_id, name, price, "
+    "is_visible) values ('p4', 'b1', 'cat2', 'Чай с чабрецом', 90, 1)",
+  );
+  db.execute(
+    "insert into products (id, branch_id, category_id, name, price, "
+    "is_visible) values ('p5', 'b1', 'cat9', 'Из снятого раздела', 100, 1)",
+  );
+  db.execute(
+    "insert into products (id, branch_id, name, price, is_visible) values "
+    "('p6', 'b1', 'Вовсе без раздела', 110, 1)",
+  );
+  db.execute(
+    "insert into products (id, branch_id, category_id, name, price, "
+    "is_visible) values ('p7', 'b2', 'cat3', 'Монте-плов', 500, 1)",
+  );
 }
 
 Future<void> main() async {
   // --- Страница как текст: ничего лишнего и ничего чужого ---
   final full = _page(
     branches: [_branch(slogan: 'Угли & пряности', whatsapp: '996555112233')],
-    dishes: [
-      {
-        'name': 'Лагман <по-андалусски>',
-        'price': 420.0,
-        'image_url': '/uploads/cafe-1/l.jpg',
-      },
-      {'name': 'Чай', 'price': 120.5, 'image_url': '/uploads/cafe-1/t.jpg'},
+    menu: [
+      _cat('Горячее', image: '/uploads/cafe-1/c.jpg', [
+        _dish('Лагман <по-андалусски>', 420.0, image: '/uploads/cafe-1/l.jpg'),
+        _dish('Чай', 120.5, image: '/uploads/cafe-1/t.jpg'),
+      ]),
+      _cat('Десерты', [
+        _dish('Пахлава', 90.0, note: 'Слоёное тесто с орехами и мёдом. Готовим по утрам.'),
+      ]),
     ],
   );
 
@@ -176,14 +225,102 @@ Future<void> main() async {
         '.rv{opacity:0'.allMatches(full).length,
   );
 
-  final lonely = _page(branches: [], dishes: []);
+  final lonely = _page(branches: [], menu: []);
   expect(
     'без залов — ни раздела залов, ни битой ссылки',
     !lonely.contains('Как нас найти') &&
         !lonely.contains('Наши залы') &&
         lonely.contains('href="/"'),
   );
-  expect('без блюд — нет раздела «Из меню»', !lonely.contains('Из меню'));
+  final noFood = _page();
+  expect(
+    'без меню — ни кнопки заказа из меню, ни кнопки поверх страницы',
+    !noFood.contains('Заказать из меню') && !noFood.contains('class="btn fab"'),
+  );
+
+  // --- Меню на самой странице ---
+  expect(
+    'показаны все блюда всех разделов, а не витрина из нескольких',
+    full.contains('Лагман') && full.contains('Чай') &&
+        full.contains('Пахлава'),
+  );
+  expect(
+    'заголовки разделов на странице',
+    full.contains('>Горячее</h2>') && full.contains('>Десерты</h2>'),
+  );
+  expect(
+    'цена стоит перед названием, как в образце',
+    full.indexOf('class="dish-price">420 с.') <
+        full.indexOf('class="dish-name">Лагман'),
+  );
+  expect(
+    'карточка ведёт в настоящее меню и говорит, куда ведёт',
+    full.contains('aria-label="Чай — открыть меню и заказать"') &&
+        full.contains('<a href="/?branch=center" '),
+  );
+  expect(
+    'от описания берётся первая фраза, не весь текст',
+    full.contains('Слоёное тесто с орехами и мёдом.') &&
+        !full.contains('Готовим по утрам'),
+  );
+  expect(
+    'блюдо без фотографии показано, и вместо снимка звезда',
+    full.contains('>Пахлава<') && full.contains('class="noshot"'),
+  );
+  expect(
+    'кнопка заказа висит поверх страницы',
+    full.contains('class="btn fab"'),
+  );
+
+  // --- Полоса разделов ---
+  expect(
+    'полоса разделов с якорями и фотографией раздела',
+    full.contains('href="#r0"') && full.contains('href="#r1"') &&
+        full.contains('id="r0"') && full.contains('id="r1"') &&
+        full.contains('/uploads/cafe-1/c.jpg?w=800'),
+  );
+  final empty = _page(
+    menu: [
+      _cat('Горячее', [_dish('Лагман', 420.0)]),
+      _cat('Завтраки', const []),
+      _cat('Десерты', [_dish('Пахлава', 90.0)]),
+    ],
+  );
+  expect(
+    'пустой раздел не получает ни кружка в полосе, ни якоря в никуда',
+    !empty.contains('>Завтраки<') &&
+        !empty.contains('href="#r1"') &&
+        empty.contains('href="#r0"') &&
+        empty.contains('href="#r2"') &&
+        empty.contains('id="r2"'),
+  );
+
+  final oneCat = _page(menu: [_cat('Горячее', [_dish('Лагман', 420.0)])]);
+  expect(
+    'один раздел — полосы нет, прыгать некуда',
+    !oneCat.contains('class="cats"') && oneCat.contains('>Лагман<'),
+  );
+
+  // --- Полоса залов ---
+  final halls = _page(
+    branches: [_branch(), _branch(slug: 'monte', name: 'Монте')],
+    menu: [_cat('Горячее', [_dish('Лагман', 420.0)])],
+  );
+  expect(
+    'два зала — полоса залов, нынешний отмечен',
+    halls.contains('href="?zal=monte"') &&
+        halls.contains('aria-current="page"'),
+  );
+  expect('один зал — полосы залов нет', !full.contains('class="halls"'));
+  final second = _page(
+    branches: [_branch(), _branch(slug: 'monte', name: 'Монте')],
+    shown: _branch(slug: 'monte', name: 'Монте', address: 'пр. Чуй 10'),
+    menu: [_cat('Горячее', [_dish('Лагман', 420.0)])],
+  );
+  expect(
+    'показанный зал задаёт и ссылку в меню, и адрес в шапке',
+    second.contains('href="/?branch=monte"') && second.contains('пр. Чуй 10'),
+  );
 
   final one = _page();
   expect(
@@ -255,10 +392,48 @@ Future<void> main() async {
       body.contains('>Центр<') && body.contains('>Монте<'),
     );
     expect('выключенный зал не показан', !body.contains('Закрытый зал'));
-    expect('блюдо с фото показано', body.contains('Лагман'));
     expect(
-      'блюдо без фото и спрятанное не показаны',
-      !body.contains('Без снимка') && !body.contains('Спрятанное'),
+      'меню зала из базы целиком, с разделами',
+      body.contains('Лагман') && body.contains('Чай с чабрецом') &&
+          body.contains('>Горячее</h2>') && body.contains('>Напитки</h2>'),
+    );
+    expect(
+      'блюдо без фотографии тоже в меню',
+      body.contains('Без снимка'),
+    );
+    expect('спрятанное блюдо не показано', !body.contains('Спрятанное'));
+    expect(
+      'блюда снятого раздела и без раздела не потеряны',
+      body.contains('Из снятого раздела') &&
+          body.contains('Вовсе без раздела') &&
+          body.contains('>Остальное</h2>'),
+    );
+    expect(
+      'название снятого раздела не показано',
+      !body.contains('Снятый раздел'),
+    );
+    expect(
+      'меню соседнего зала сюда не попало',
+      !body.contains('Монте-плов'),
+    );
+
+    (status, body, type) = await get('/site/center?zal=monte');
+    expect(
+      'полоса залов переключает меню',
+      status == 200 && body.contains('Монте-плов') && !body.contains('Лагман'),
+      status,
+    );
+    (status, body, type) = await get('/site/center?zal=closed');
+    expect(
+      'выключенный зал через «zal» не открыть',
+      status == 200 && body.contains('Лагман') && !body.contains('Монте-плов'),
+      status,
+    );
+    (status, body, type) = await get('/site/center?zal=нет-такого');
+    expect(
+      'выдуманный зал — остаётся тот, по которому открыли',
+      status == 200 && body.contains('Лагман'),
+      status,
     );
 
     (status, body, type) = await get('/site/monte');

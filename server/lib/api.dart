@@ -1033,22 +1033,77 @@ class Api {
       'order by sort_order, name',
       [cafe['id']],
     );
-    // Блюда без фотографии на витрину не берём: вышла бы плитка из
-    // названий, ради которой незачем уходить с меню
-    final dishes = db.select(
-      'select p.name, p.price, p.image_url from products p '
-      'join branches b on b.id = p.branch_id '
-      'where b.cafe_id = ? and b.is_active = 1 and p.is_visible = 1 '
-      "and p.image_url <> '' order by p.sort_order limit 6",
-      [cafe['id']],
+    if (branches.isEmpty) return null;
+    // Чьё меню на странице. У кафе с двумя залами гость переходит между
+    // ними полосой залов, и выбранный приходит в «zal». Чужой, закрытый
+    // или выдуманный адрес не в счёт: показываем тот, по которому
+    // страницу открыли
+    final want = req.url.queryParameters['zal'] ?? branchSlug;
+    final here = branches.firstWhere(
+      (b) => (b['slug'] as String).toLowerCase() == want.toLowerCase(),
+      orElse: () => branches.first,
     );
     return site.cafeSite(
       base: _hostBase(req),
       path: path,
       cafe: _out(req, cafe),
       branches: _outAll(req, branches),
-      dishes: _outAll(req, dishes),
+      menu: _siteMenu(req, here['id'] as String),
+      shown: _out(req, here),
     );
+  }
+
+  /// Меню зала для его сайта: разделы по порядку, в каждом — блюда.
+  ///
+  /// Блюда без фотографии тоже берём, в отличие от прежней витрины из
+  /// шести снимков: теперь это не украшение, а само меню, и цена,
+  /// которой на странице нет, — это гость, ушедший искать её в другом
+  /// месте. Пустую плитку закрывает звезда.
+  ///
+  /// По той же причине не теряем блюда скрытого раздела и блюда вовсе
+  /// без раздела: они идут в хвост отдельным списком.
+  ///
+  /// Предел в 400 блюд — не ограничение кафе, а защита от меню, куда по
+  /// ошибке залили весь склад: такую страницу никто не дочитает, а
+  /// прислать её пришлось бы целиком.
+  List<Map<String, Object?>> _siteMenu(Request req, String branchId) {
+    final cats = db.select(
+      'select id, name, image_url from categories '
+      'where branch_id = ? and is_visible = 1 order by sort_order, name',
+      [branchId],
+    );
+    final prods = db.select(
+      'select category_id, name, description, price, image_url from products '
+      'where branch_id = ? and is_visible = 1 order by sort_order, name '
+      'limit 400',
+      [branchId],
+    );
+    final byCat = <String, List<Map<String, Object?>>>{};
+    for (final p in prods) {
+      byCat
+          .putIfAbsent((p['category_id'] as String?) ?? '', () => [])
+          .add(_out(req, p));
+    }
+    final menu = <Map<String, Object?>>[];
+    for (final c in cats) {
+      final dishes = byCat.remove(c['id'] as String);
+      if (dishes == null) continue;
+      final row = _out(req, c);
+      menu.add({
+        'name': row['name'],
+        'image_url': row['image_url'],
+        'dishes': dishes,
+      });
+    }
+    final rest = [for (final left in byCat.values) ...left];
+    if (rest.isNotEmpty) {
+      menu.add({
+        'name': menu.isEmpty ? '' : 'Остальное',
+        'image_url': '',
+        'dishes': rest,
+      });
+    }
+    return menu;
   }
 
   /// Адрес сайта так, как его набрал гость. В отличие от [_base] не
